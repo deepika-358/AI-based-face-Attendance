@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>AVCAS · AI Virtual Classroom Attendance System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --ink:#0B1220; --ink-soft:#161F33; --paper:#F3F5FA; --card:#FFFFFF;
+    --line:#E3E7F0; --signal:#14B8A6; --signal-soft:#CCFBF1; --pulse:#4F46E5;
+    --pulse-soft:#E7E6FB; --alert:#F43F5E; --alert-soft:#FFE4E8;
+    --text:#0B1220; --text-muted:#5B6478; --text-on-ink:#E7EAF3; --text-on-ink-dim:#8A93AC;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Inter',system-ui,sans-serif; background:var(--paper); color:var(--text);
+    -webkit-font-smoothing:antialiased; font-size:15px; line-height:1.5;
+  }
+  h1,h2,h3,.brand,.nav-label,.stat-num,.btn{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  a{color:inherit; text-decoration:none;}
+  button{font-family:inherit; cursor:pointer;}
+  ::selection{background:var(--signal-soft);}
+  code{background:#0B12200d; padding:2px 6px; border-radius:5px; font-family:'JetBrains Mono',monospace; font-size:.92em;}
+
+  /* ---------- Layout shell ---------- */
+  #app{display:flex; min-height:100vh;}
+  .sidebar{
+    width:248px; flex:0 0 248px; background:var(--ink); color:var(--text-on-ink);
+    display:flex; flex-direction:column; position:sticky; top:0; height:100vh; padding:22px 16px;
+  }
+  .brand{display:flex; align-items:center; gap:10px; padding:4px 8px 22px 8px; border-bottom:1px solid #ffffff14;}
+  .brand-mark{
+    width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,var(--signal),var(--pulse));
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .brand-mark svg{width:18px;height:18px;}
+  .brand-text{display:flex; flex-direction:column; line-height:1.15;}
+  .brand-text .t1{font-weight:700; font-size:15.5px; letter-spacing:.2px;}
+  .brand-text .t2{font-size:10.5px; color:var(--text-on-ink-dim); font-family:'Inter'; letter-spacing:.3px;}
+
+  .nav{margin-top:14px; display:flex; flex-direction:column; gap:3px; flex:1;}
+  .nav-link{
+    display:flex; align-items:center; gap:11px; padding:10px 12px; border-radius:10px;
+    color:var(--text-on-ink-dim); font-size:13.5px; font-weight:500; transition:.15s;
+  }
+  .nav-link svg{width:17px; height:17px; flex:0 0 auto; opacity:.85;}
+  .nav-link:hover{background:#ffffff0d; color:var(--text-on-ink);}
+  .nav-link.active{background:var(--signal); color:#06241F; font-weight:600;}
+  .nav-link.active svg{opacity:1;}
+
+  .sidebar-foot{padding:10px 8px; border-top:1px solid #ffffff14; color:var(--text-on-ink-dim); font-size:11px; display:flex; align-items:center; gap:6px;}
+  .db-dot{width:7px;height:7px;border-radius:50%;background:#CBD5E1; flex:0 0 auto;}
+  .db-dot.on{background:var(--signal); box-shadow:0 0 0 3px #14b8a633;}
+  .db-dot.off{background:var(--alert); box-shadow:0 0 0 3px #f43f5e33;}
+
+  .main{flex:1; min-width:0; display:flex; flex-direction:column;}
+  .topbar{
+    height:66px; flex:0 0 auto; background:var(--card); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; padding:0 28px; position:sticky; top:0; z-index:20;
+  }
+  .topbar h1{font-size:18px; margin:0; font-weight:600; letter-spacing:.1px;}
+  .topbar .sub{font-size:12px; color:var(--text-muted); font-weight:400; font-family:'Inter';}
+  .clockbox{text-align:right;}
+  .clockbox .time{font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:600; color:var(--pulse);}
+  .clockbox .date{font-size:11px; color:var(--text-muted);}
+  .ai-badge{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); margin-right:18px;}
+  .ai-dot{width:7px;height:7px;border-radius:50%;background:#CBD5E1;}
+  .ai-dot.ready{background:var(--signal); box-shadow:0 0 0 3px var(--signal-soft);}
+
+  .view{padding:28px; max-width:1180px; margin:0 auto; width:100%;}
+  .menu-toggle{display:none;}
+
+  /* ---------- Grid / cards ---------- */
+  .grid{display:grid; gap:16px;}
+  .grid-4{grid-template-columns:repeat(4,1fr);}
+  .grid-3{grid-template-columns:repeat(3,1fr);}
+  .grid-2{grid-template-columns:1.3fr 1fr;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; box-shadow:0 1px 2px rgba(11,18,32,.04);}
+  .card h3{margin:0 0 4px; font-size:14.5px;}
+  .card .hint{color:var(--text-muted); font-size:12.5px; margin:0 0 14px;}
+
+  .stat-card{display:flex; flex-direction:column; gap:6px;}
+  .stat-label{font-size:12px; color:var(--text-muted); font-weight:500; display:flex; align-items:center; gap:6px;}
+  .stat-num{font-size:30px; font-weight:700; letter-spacing:-.5px;}
+  .stat-foot{font-size:11.5px; color:var(--text-muted);}
+  .stat-icon{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .stat-icon svg{width:16px;height:16px;}
+
+  .section-title{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;}
+  .section-title h2{font-size:16px; margin:0; font-weight:600;}
+  .eyebrow{font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--pulse); font-weight:600; margin:0 0 4px;}
+
+  /* ---------- Buttons / inputs ---------- */
+  .btn{
+    display:inline-flex; align-items:center; gap:7px; padding:10px 16px; border-radius:9px;
+    font-size:13.5px; font-weight:600; border:1px solid transparent; transition:.15s;
+  }
+  .btn svg{width:15px;height:15px;}
+  .btn-primary{background:var(--pulse); color:#fff;}
+  .btn-primary:hover{background:#3F3AD1;}
+  .btn-primary:disabled{background:#A6A8E8; cursor:not-allowed;}
+  .btn-signal{background:var(--signal); color:#04231D;}
+  .btn-signal:hover{background:#0EA391;}
+  .btn-ghost{background:transparent; border-color:var(--line); color:var(--text);}
+  .btn-ghost:hover{background:var(--paper);}
+  .btn-danger{background:transparent; border-color:var(--alert-soft); color:var(--alert);}
+  .btn-danger:hover{background:var(--alert-soft);}
+  .btn-block{width:100%; justify-content:center;}
+  .btn-sm{padding:7px 12px; font-size:12.5px;}
+
+  label{display:block; font-size:12.5px; font-weight:600; margin:0 0 6px; color:var(--text-muted);}
+  input[type=text],input[type=date],select{
+    width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px;
+    font-size:13.5px; font-family:inherit; background:#fff; color:var(--text);
+  }
+  input:focus,select:focus{outline:2px solid var(--pulse-soft); border-color:var(--pulse);}
+  .field{margin-bottom:14px;}
+  .row{display:flex; gap:12px;}
+  .row > *{flex:1;}
+
+  /* ---------- Tables ---------- */
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  th{text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); padding:9px 10px; border-bottom:1px solid var(--line); font-weight:600;}
+  td{padding:10px 10px; border-bottom:1px solid var(--line); vertical-align:middle;}
+  tr:last-child td{border-bottom:none;}
+  .empty-row td{text-align:center; color:var(--text-muted); padding:34px 10px;}
+  .pill{display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:99px; font-size:11.5px; font-weight:600;}
+  .pill-present{background:var(--signal-soft); color:#0B6B5E;}
+  .pill-absent{background:var(--alert-soft); color:#B91C3C;}
+  .avatar{width:30px;height:30px;border-radius:50%; object-fit:cover; background:var(--pulse-soft); flex:0 0 auto;}
+  .avatar-fallback{width:30px;height:30px;border-radius:50%; background:var(--pulse-soft); color:var(--pulse); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex:0 0 auto;}
+  .name-cell{display:flex; align-items:center; gap:9px;}
+
+  /* ---------- Scanner / camera signature element ---------- */
+  .scanner-frame{
+    position:relative; width:100%; aspect-ratio:4/3; background:#0B1220; border-radius:14px;
+    overflow:hidden; border:1px solid var(--line);
+  }
+  .scanner-frame video{width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block;}
+  .scanner-frame canvas{position:absolute; top:0; left:0; width:100%; height:100%; transform:scaleX(-1);}
+  .scan-placeholder{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; color:var(--text-on-ink-dim); text-align:center; padding:20px;}
+  .scan-placeholder svg{width:34px;height:34px; opacity:.6;}
+  .corner{position:absolute; width:26px; height:26px; border:2.5px solid var(--signal); opacity:0; transition:opacity .2s; z-index:5;}
+  .scanner-frame.live .corner{opacity:.9;}
+  .corner.tl{top:10px; left:10px; border-right:none; border-bottom:none; border-radius:4px 0 0 0;}
+  .corner.tr{top:10px; right:10px; border-left:none; border-bottom:none; border-radius:0 4px 0 0;}
+  .corner.bl{bottom:10px; left:10px; border-right:none; border-top:none; border-radius:0 0 0 4px;}
+  .corner.br{bottom:10px; right:10px; border-left:none; border-top:none; border-radius:0 0 4px 0;}
+  .scanline{position:absolute; left:6%; right:6%; height:2px; background:linear-gradient(90deg,transparent,var(--signal),transparent); box-shadow:0 0 12px 1px var(--signal); opacity:0; z-index:4;}
+  .scanner-frame.live .scanline{opacity:.85; animation:sweep 2.6s linear infinite;}
+  @keyframes sweep{0%{top:8%;} 50%{top:90%;} 100%{top:8%;}}
+  .scan-status{display:flex; align-items:center; gap:8px; margin-top:14px; font-size:13px; color:var(--text-muted);}
+  .scan-status .dot{width:8px;height:8px;border-radius:50%; background:#CBD5E1;}
+  .scan-status.on .dot{background:var(--signal); box-shadow:0 0 0 4px var(--signal-soft);}
+  .live-toast{position:absolute; left:12px; bottom:12px; right:12px; background:#0B1220E6; color:#fff; padding:9px 12px; border-radius:9px; font-size:12.5px; display:flex; align-items:center; gap:8px; z-index:6; font-family:'JetBrains Mono',monospace;}
+  .live-toast b{color:var(--signal);}
+
+  /* ---------- Toasts ---------- */
+  #toast-root{position:fixed; top:18px; right:18px; display:flex; flex-direction:column; gap:10px; z-index:999;}
+  .toast{
+    background:var(--ink); color:#fff; padding:12px 16px; border-radius:10px; font-size:13px;
+    box-shadow:0 8px 24px rgba(11,18,32,.25); display:flex; align-items:center; gap:9px; min-width:240px;
+    animation:slidein .25s ease-out;
+  }
+  .toast.ok{border-left:3px solid var(--signal);}
+  .toast.err{border-left:3px solid var(--alert);}
+  @keyframes slidein{from{transform:translateX(30px); opacity:0;} to{transform:translateX(0); opacity:1;}}
+
+  /* ---------- Login screen ---------- */
+  #login-screen{
+    position:fixed; inset:0; background:var(--ink); z-index:2000;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .login-box{
+    background:var(--card); border-radius:18px; padding:36px 32px; width:100%; max-width:380px;
+    box-shadow:0 20px 60px rgba(0,0,0,.4);
+  }
+  .login-box .brand-mark{
+    width:44px; height:44px; border-radius:12px;
+    background:linear-gradient(135deg,var(--signal),var(--pulse));
+    display:flex; align-items:center; justify-content:center; margin-bottom:16px;
+  }
+  .login-box .brand-mark svg{width:22px;height:22px;}
+  .login-box h2{margin:0 0 4px; font-size:20px;}
+  .login-box .sub{font-size:12.5px; color:var(--text-muted); margin:0 0 24px;}
+  #loginErr{font-size:12.5px; color:var(--alert); margin-bottom:10px; display:none;}
+
+  /* ---------- Loading overlay ---------- */
+  #boot-overlay{
+    position:fixed; inset:0; background:var(--ink); color:var(--text-on-ink); z-index:1000;
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; transition:opacity .35s;
+  }
+  .spinner{width:34px; height:34px; border-radius:50%; border:3px solid #ffffff22; border-top-color:var(--signal); animation:spin 0.8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #boot-overlay .boot-text{font-size:13px; color:var(--text-on-ink-dim);}
+
+  /* ---------- Chart card ---------- */
+  .chart-card canvas{max-height:230px;}
+
+  /* ---------- Date chips ---------- */
+  .chips{display:flex; flex-wrap:wrap; gap:6px;}
+  .chip{background:var(--signal-soft); color:#0B6B5E; font-size:11.5px; font-family:'JetBrains Mono',monospace; padding:5px 9px; border-radius:7px;}
+  .chip.empty{background:var(--paper); color:var(--text-muted);}
+
+  .profile-card{display:flex; gap:14px; align-items:center;}
+  .profile-card img,.profile-card .ph{width:58px;height:58px;border-radius:14px; object-fit:cover;}
+  .profile-card .ph{background:var(--pulse-soft); color:var(--pulse); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:20px;}
+
+  /* ---------- Setup screen ---------- */
+  .setup-wrap{max-width:760px; margin:40px auto;}
+  .setup-step{display:flex; gap:14px; padding:16px 0; border-bottom:1px solid var(--line);}
+  .setup-step:last-child{border-bottom:none;}
+  .setup-num{width:26px;height:26px;border-radius:50%;background:var(--pulse-soft);color:var(--pulse);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .setup-step pre{background:#0B1220; color:#E7EAF3; padding:14px; border-radius:10px; font-size:12px; overflow:auto; font-family:'JetBrains Mono',monospace; line-height:1.6;}
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 920px){
+    .grid-4{grid-template-columns:repeat(2,1fr);}
+    .grid-3{grid-template-columns:repeat(2,1fr);}
+    .grid-2{grid-template-columns:1fr;}
+  }
+  @media (max-width: 720px){
+    .sidebar{
+      position:fixed; left:0; top:0; height:100vh; transform:translateX(-100%); transition:.2s; z-index:50; width:228px;
+    }
+    .sidebar.open{transform:translateX(0); box-shadow:0 0 0 9999px rgba(0,0,0,.4);}
+    .menu-toggle{display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:9px; border:1px solid var(--line); background:#fff; margin-right:10px;}
+    .menu-toggle svg{width:18px;height:18px;}
+    .grid-4{grid-template-columns:repeat(2,1fr);}
+    .grid-3{grid-template-columns:1fr 1fr;}
+    .view{padding:18px;}
+    .row{flex-direction:column;}
+    .topbar{padding:0 16px;}
+  }
+</style>
+</head>
+<body>
+
+<div id="login-screen" style="display:none;">
+  <div class="login-box">
+    <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c0-3.6 3-6.2 7-6.2s7 2.6 7 6.2"/></svg></div>
+    <h2>AVCAS Login</h2>
+    <p class="sub">AI Virtual Classroom Attendance System</p>
+    <div id="loginErr">Incorrect username or password.</div>
+    <div class="field"><label>Username</label><input type="text" id="loginUser" placeholder="admin" autocomplete="username" /></div>
+    <div class="field"><label>Password</label><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" /></div>
+    <button class="btn btn-primary btn-block" id="loginBtn" style="margin-top:6px;">Sign in</button>
+  </div>
+</div>
+
+<div id="boot-overlay">
+  <div class="spinner"></div>
+  <div class="boot-text" id="boot-text">Connecting to database &amp; loading AI models…</div>
+</div>
+
+<div id="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="main">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;">
+        <button class="menu-toggle" id="menuToggle" aria-label="Open menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+        <div>
+          <h1 id="pageTitle">Dashboard</h1>
+          <div class="sub" id="pageSub">Overview of today's classroom attendance</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center;">
+        <div class="ai-badge"><span class="ai-dot" id="aiDot"></span><span id="aiLabel">Loading AI…</span></div>
+        <div class="clockbox">
+          <div class="time" id="clockTime">--:--:--</div>
+          <div class="date" id="clockDate">—</div>
+        </div>
+      </div>
+    </header>
+    <div class="view" id="view-root"></div>
+  </main>
+</div>
+
+<div id="toast-root"></div>
+<canvas id="snapCanvas" width="200" height="150" style="display:none;"></canvas>
+
+<script>
+/* =========================================================================
+   AVCAS — AI Virtual Classroom Attendance System
+   Single-file app: face registration + recognition based attendance,
+   backed by a REAL cloud database (Supabase / PostgreSQL), with a
+   history log, per-student view, and an admin analytics dashboard.
+   ========================================================================= */
+
+/* ============================================================
+   AUTH — change these credentials as needed
+   ============================================================ */
+const AUTH_USER = 'admin';
+const AUTH_PASS = 'avcas2024';
+const AUTH_KEY  = 'avcas_auth';
+
+const AUTH = {
+  isLoggedIn(){ return sessionStorage.getItem(AUTH_KEY) === '1'; },
+  login(u, p){ if(u===AUTH_USER && p===AUTH_PASS){ sessionStorage.setItem(AUTH_KEY,'1'); return true; } return false; },
+  logout(){ sessionStorage.removeItem(AUTH_KEY); location.reload(); }
+};
+
+/* ============================================================
+   STEP 1 — PASTE YOUR SUPABASE CREDENTIALS BELOW
+   (Project Settings → API in your Supabase dashboard)
+   ============================================================ */
+const SUPABASE_URL = "https://bgaxcefijasxeczqpmsx.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJnYXhjZWZpamFzeGVjenFwbXN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4NTg2OTEsImV4cCI6MjA5NzQzNDY5MX0.DhaxuOe8-TKsFYarvIA1XBZbTbZbpMVccr9hY9Ob_f8";
+
+/* ---------------- Icons (inline SVG strings) ---------------- */
+const ICONS = {
+  dashboard:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>`,
+  register:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.6 2.7-6 5.5-6s5.5 2.4 5.5 6"/><path d="M18 8v6M15 11h6"/></svg>`,
+  scan:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3.2"/></svg>`,
+  history:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`,
+  student:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c0-4.1 3.3-7 7.5-7s7.5 2.9 7.5 7"/></svg>`,
+  admin:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V10M11 19V5M18 19v-7"/></svg>`,
+  camera:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l1.6-2.4A1.5 1.5 0 0 1 9.85 5h4.3a1.5 1.5 0 0 1 1.25.66L17 8h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.4"/></svg>`,
+  check:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5 9.5 17 19 7"/></svg>`,
+  alert:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 9v4.5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/></svg>`,
+  users:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8.5" cy="8" r="3"/><path d="M2.5 19c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6"/><circle cx="17" cy="8.5" r="2.4"/><path d="M15.2 13.7c2.6.3 4.3 2.3 4.3 5.3"/></svg>`,
+  bolt:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>`,
+  percent:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19 19 5M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>`,
+  log:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+  trash:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>`,
+  cloud:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a4.5 4.5 0 0 1-.4-9 5.5 5.5 0 0 1 10.7-1.5A4 4 0 0 1 17 18H7Z"/></svg>`,
+};
+
+/* ---------------- Supabase client setup ---------------- */
+let sb = null;
+let DB_READY = false;
+function initSupabase(){
+  const urlOk = /^https:\/\/.+\.supabase\.co/.test(SUPABASE_URL);
+  const keyOk = SUPABASE_ANON_KEY && SUPABASE_ANON_KEY.length > 30 && !SUPABASE_ANON_KEY.includes('PASTE_');
+  if(!urlOk || !keyOk || typeof window.supabase === 'undefined'){ DB_READY = false; return; }
+  try{
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    DB_READY = true;
+  }catch(e){ console.error(e); DB_READY = false; }
+}
+
+/* ---------------- Real database layer (Supabase / PostgreSQL) ---------------- */
+const DB = {
+  async getStudents(){
+    try{
+      const {data,error} = await sb.from('students').select('*').order('registered_at',{ascending:true});
+      if(error) throw error;
+      return (data||[]).map(s=>({ id:s.id, name:s.name, roll:s.roll, className:s.class_name, descriptor:s.descriptor, photo:s.photo, registeredAt:s.registered_at }));
+    }catch(e){ console.error(e); toast('Could not load students from the database.','err'); return []; }
+  },
+  async addStudent(student){
+    const row = { id:student.id, name:student.name, roll:student.roll, class_name:student.className, descriptor:student.descriptor, photo:student.photo, registered_at:student.registeredAt };
+    const {error} = await sb.from('students').insert(row);
+    if(error) throw error;
+  },
+  async getAttendance(){
+    try{
+      const {data,error} = await sb.from('attendance').select('*').order('date',{ascending:false}).order('time',{ascending:false});
+      if(error) throw error;
+      return (data||[]).map(a=>({ id:a.id, studentId:a.student_id, name:a.name, roll:a.roll, date:a.date, time:a.time, status:a.status }));
+    }catch(e){ console.error(e); toast('Could not load attendance from the database.','err'); return []; }
+  },
+  async getAttendanceByDate(date){
+    try{
+      const {data,error} = await sb.from('attendance').select('*').eq('date',date);
+      if(error) throw error;
+      return (data||[]).map(a=>({ id:a.id, studentId:a.student_id, name:a.name, roll:a.roll, date:a.date, time:a.time, status:a.status }));
+    }catch(e){ console.error(e); return []; }
+  },
+  async addAttendance(record){
+    const row = { id:record.id, student_id:record.studentId, name:record.name, roll:record.roll, date:record.date, time:record.time, status:'present' };
+    const {error} = await sb.from('attendance').insert(row);
+    if(error) throw error;
+  },
+  async resetAll(){
+    await sb.from('attendance').delete().neq('id','__none__');
+    await sb.from('students').delete().neq('id','__none__');
+  }
+};
+
+const uid = ()=> Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+const todayStr = ()=> new Date().toISOString().slice(0,10);
+const fmtDate = (d)=> new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+const initials = (name)=> name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
+
+function toast(msg, type='ok'){
+  const root = document.getElementById('toast-root');
+  const el = document.createElement('div');
+  el.className = 'toast '+type;
+  el.innerHTML = (type==='ok'? ICONS.check : ICONS.alert) + '<span>'+msg+'</span>';
+  root.appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; el.style.transition='.3s'; setTimeout(()=>el.remove(),300); }, 3400);
+}
+
+/* ---------------- Face-API bootstrap ---------------- */
+let MODELS_READY = false;
+const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+
+async function loadModels(){
+  const bootText = document.getElementById('boot-text');
+  try{
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    bootText.textContent = 'Loading landmark model…';
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    bootText.textContent = 'Loading recognition model…';
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    MODELS_READY = true;
+    document.getElementById('aiDot').classList.add('ready');
+    document.getElementById('aiLabel').textContent = 'AI models ready';
+  }catch(e){
+    document.getElementById('aiLabel').textContent = 'AI models failed to load';
+    console.error(e);
+  }
+}
+
+/* ---------------- Webcam helpers ---------------- */
+let activeStream = null;
+async function startWebcam(videoEl){
+  const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:320, height:240 }, audio:false });
+  activeStream = stream;
+  videoEl.srcObject = stream;
+  await videoEl.play();
+  return stream;
+}
+function stopWebcam(){
+  if(activeStream){ activeStream.getTracks().forEach(t=>t.stop()); activeStream=null; }
+}
+
+/* ---------------- Router ---------------- */
+const NAV = [
+  {hash:'dashboard', label:'Dashboard', icon:ICONS.dashboard, sub:"Overview of today's classroom attendance"},
+  {hash:'register', label:'Register Student', icon:ICONS.register, sub:'Enroll a student face for recognition'},
+  {hash:'scan', label:'Mark Attendance', icon:ICONS.scan, sub:'Live face scan to mark attendance automatically'},
+  {hash:'history', label:'Attendance History', icon:ICONS.history, sub:'Database log of all attendance records'},
+  {hash:'student', label:'Student View', icon:ICONS.student, sub:'Date-wise attendance lookup for one student'},
+  {hash:'admin', label:'Admin Analytics', icon:ICONS.admin, sub:'Charts and statistics across the classroom'},
+];
+
+function renderSidebar(){
+  const el = document.getElementById('sidebar');
+  el.innerHTML = `
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c0-3.6 3-6.2 7-6.2s7 2.6 7 6.2"/></svg></div>
+      <div class="brand-text"><span class="t1">AVCAS</span><span class="t2">AI Classroom Attendance</span></div>
+    </div>
+    <nav class="nav">
+      ${NAV.map(n=>`<a class="nav-link" data-hash="${n.hash}" href="#/${n.hash}">${n.icon}<span class="nav-label">${n.label}</span></a>`).join('')}
+    </nav>
+    <div class="sidebar-foot" style="flex-direction:column; gap:8px; align-items:flex-start;">
+      <div style="display:flex;align-items:center;gap:6px;"><span class="db-dot" id="dbDot"></span><span id="dbLabel">Checking database…</span></div>
+      <button onclick="AUTH.logout()" style="background:none;border:none;color:var(--text-on-ink-dim);font-size:11px;cursor:pointer;padding:0;display:flex;align-items:center;gap:5px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M17 16l4-4-4-4M21 12H9M13 5H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8"/></svg>Logout</button>
+    </div>
+  `;
+}
+
+function setActiveNav(hash){
+  document.querySelectorAll('.nav-link').forEach(a=>{
+    a.classList.toggle('active', a.dataset.hash===hash);
+  });
+  const meta = NAV.find(n=>n.hash===hash) || NAV[0];
+  document.getElementById('pageTitle').textContent = meta.label;
+  document.getElementById('pageSub').textContent = meta.sub;
+}
+
+let cleanupFn = null; // called before leaving a view (e.g. stop webcam)
+const charts = {}; // active chart.js instances, destroyed on view change
+
+function destroyCharts(){ Object.values(charts).forEach(c=>c && c.destroy()); for(const k in charts) delete charts[k]; }
+
+async function route(){
+  if(cleanupFn){ try{cleanupFn();}catch(e){} cleanupFn=null; }
+  destroyCharts();
+  stopWebcam();
+  const hash = (location.hash.replace('#/','') || 'dashboard');
+  setActiveNav(hash);
+  document.getElementById('sidebar').classList.remove('open');
+  const root = document.getElementById('view-root');
+
+  if(!DB_READY){
+    root.innerHTML = SetupView.render();
+    SetupView.after();
+    return;
+  }
+
+  root.innerHTML = `<div class="hint" style="padding:60px 0;text-align:center;">${ICONS.cloud} Loading from database…</div>`;
+  const view = VIEWS[hash] || VIEWS.dashboard;
+  const data = view.load ? await view.load() : {};
+  root.innerHTML = view.render(data);
+  if(view.after) view.after(data);
+}
+
+/* ---------------- Shared bits ---------------- */
+function statCard(label, value, foot, icon, tint){
+  return `<div class="card stat-card">
+    <div class="stat-label">
+      <span class="stat-icon" style="background:${tint}22;color:${tint}">${icon}</span>
+      ${label}
+    </div>
+    <div class="stat-num">${value}</div>
+    <div class="stat-foot">${foot}</div>
+  </div>`;
+}
+
+function studentAvatar(s, size){
+  if(s && s.photo) return `<img class="avatar" style="width:${size||30}px;height:${size||30}px" src="${s.photo}" />`;
+  return `<div class="avatar-fallback" style="width:${size||30}px;height:${size||30}px">${s?initials(s.name):'?'}</div>`;
+}
+
+function studentOptions(students, selectedId){
+  if(!students.length) return `<option value="">No students registered yet</option>`;
+  return `<option value="">All students</option>` + students.map(s=>`<option value="${s.id}" ${s.id===selectedId?'selected':''}>${s.name} — ${s.roll}</option>`).join('');
+}
+
+/* ========================================================================
+   VIEW: SETUP (shown when Supabase credentials are not configured yet)
+   ======================================================================== */
+const SetupView = {
+  render(){
+    return `
+    <div class="setup-wrap">
+      <div class="card">
+        <span class="eyebrow">Real database not connected yet</span>
+        <h3 style="font-size:19px;">Connect AVCAS to a real database (Supabase / PostgreSQL)</h3>
+        <p class="hint">This app uses <b>Supabase</b> — a free, hosted PostgreSQL database with a JavaScript client that works directly from a static HTML page, so no separate backend server is needed. Follow these one-time steps:</p>
+
+        <div class="setup-step">
+          <div class="setup-num">1</div>
+          <div>
+            <b>Create a free project</b> at <span class="mono">supabase.com</span> → "New Project". Wait ~2 minutes for it to provision.
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="setup-num">2</div>
+          <div>
+            <b>Create the tables.</b> Open the <b>SQL Editor</b> in your Supabase project and run:
+            <pre>create table students (
+  id text primary key,
+  name text not null,
+  roll text not null,
+  class_name text,
+  descriptor jsonb not null,
+  photo text,
+  registered_at date not null
+);
+
+create table attendance (
+  id text primary key,
+  student_id text references students(id) on delete cascade,
+  name text not null,
+  roll text not null,
+  date date not null,
+  time text not null,
+  status text default 'present',
+  created_at timestamp default now()
+);
+
+alter table students enable row level security;
+alter table attendance enable row level security;
+
+create policy "public access students" on students
+  for all using (true) with check (true);
+create policy "public access attendance" on attendance
+  for all using (true) with check (true);</pre>
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="setup-num">3</div>
+          <div>
+            <b>Copy your API keys.</b> Go to <span class="mono">Project Settings → API</span>, copy the <b>Project URL</b> and the <b>anon public</b> key.
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="setup-num">4</div>
+          <div>
+            <b>Paste them into this HTML file.</b> Open <span class="mono">index.html</span>, find this block near the top of the <span class="mono">&lt;script&gt;</span> section, and replace the placeholders:
+            <pre>const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL_HERE";
+const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_PUBLIC_KEY_HERE";</pre>
+            Save the file and reload this page (or redeploy to Vercel/GitHub Pages).
+          </div>
+        </div>
+
+        <div style="margin-top:8px; padding:12px 14px; background:var(--alert-soft); border-radius:10px; font-size:12.5px; color:#9F1239;">
+          The policies above allow public read/write with the anon key, which is fine for a college project demo. For real production use with sensitive data, tighten Row Level Security to require authenticated users.
+        </div>
+
+        <button class="btn btn-primary btn-block" style="margin-top:16px;" onclick="location.reload()">${ICONS.check} I've added my keys — reload</button>
+      </div>
+    </div>`;
+  },
+  after(){
+    const dot = document.getElementById('dbDot'); const label = document.getElementById('dbLabel');
+    if(dot){ dot.classList.add('off'); label.textContent = 'Database not connected'; }
+  }
+};
+
+/* ========================================================================
+   VIEW: DASHBOARD
+   ======================================================================== */
+const DashboardView = {
+  async load(){ return { students: await DB.getStudents(), attendance: await DB.getAttendance() }; },
+  render({students, attendance}){
+    const today = todayStr();
+    const todayRecs = attendance.filter(a=>a.date===today);
+    const rate = students.length ? Math.round((todayRecs.length/students.length)*100) : 0;
+    const recent = [...attendance].sort((a,b)=> (b.date+b.time).localeCompare(a.date+a.time)).slice(0,6);
+
+    return `
+    <div class="grid grid-4" style="margin-bottom:20px;">
+      ${statCard('Registered Students', students.length, 'Enrolled face profiles', ICONS.users, '#4F46E5')}
+      ${statCard('Present Today', todayRecs.length, fmtDate(today), ICONS.check, '#14B8A6')}
+      ${statCard("Today's Attendance Rate", rate+'%', students.length? (students.length-todayRecs.length)+' not yet marked' : 'No students yet', ICONS.percent, '#F43F5E')}
+      ${statCard('Total Records', attendance.length, 'All-time attendance logs', ICONS.log, '#0EA5E9')}
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="section-title"><h2>Recent activity</h2></div>
+        <table>
+          <thead><tr><th>Student</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+          <tbody>
+            ${recent.length ? recent.map(r=>`
+              <tr>
+                <td class="name-cell">${studentAvatar(students.find(s=>s.id===r.studentId))}<div>${r.name}<div style="font-size:11px;color:var(--text-muted)" class="mono">${r.roll}</div></div></td>
+                <td class="mono">${fmtDate(r.date)}</td>
+                <td class="mono">${r.time}</td>
+                <td><span class="pill pill-present">${ICONS.check} Present</span></td>
+              </tr>`).join('') : `<tr class="empty-row"><td colspan="4">No attendance marked yet. Go to <b>Mark Attendance</b> to scan a face.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Quick actions</h3>
+        <p class="hint">Jump straight into the most common tasks.</p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <a href="#/scan" class="btn btn-signal btn-block">${ICONS.scan} Start face scan attendance</a>
+          <a href="#/register" class="btn btn-ghost btn-block">${ICONS.register} Register a new student</a>
+          <a href="#/admin" class="btn btn-ghost btn-block">${ICONS.admin} View analytics dashboard</a>
+        </div>
+        <div style="margin-top:18px; padding-top:16px; border-top:1px solid var(--line);">
+          <h3 style="margin-bottom:8px; display:flex; align-items:center; gap:6px;">${ICONS.cloud} Live cloud database</h3>
+          <p class="hint" style="margin:0;">Every student profile and attendance record here is read from and written to a real PostgreSQL database (Supabase) — not just this browser. Open the app on another device and the same data shows up.</p>
+        </div>
+      </div>
+    </div>`;
+  }
+};
+
+/* ========================================================================
+   VIEW: REGISTER STUDENT
+   ======================================================================== */
+const RegisterView = {
+  async load(){ return { students: await DB.getStudents() }; },
+  render({students}){
+    return `
+    <div class="grid grid-2">
+      <div class="card">
+        <span class="eyebrow">Step 1</span>
+        <h3>Student details</h3>
+        <p class="hint">Enter details, then capture the face on the right.</p>
+        <div class="field"><label>Full name</label><input type="text" id="regName" placeholder="e.g. Priya Raman" /></div>
+        <div class="row">
+          <div class="field"><label>Roll number</label><input type="text" id="regRoll" placeholder="e.g. 21CS045" /></div>
+          <div class="field"><label>Class / Section</label><input type="text" id="regClass" placeholder="e.g. IV-AI&DS-A" /></div>
+        </div>
+        <div id="regMsg"></div>
+        <button class="btn btn-primary btn-block" id="saveStudentBtn" disabled>${ICONS.check} Save student profile</button>
+
+        <div style="margin-top:22px; padding-top:16px; border-top:1px solid var(--line);">
+          <h3 style="margin-bottom:10px;">Enrolled students (<span id="enrolledCount">${students.length}</span>)</h3>
+          <div id="enrolledList" style="display:flex; flex-direction:column; gap:8px; max-height:230px; overflow:auto;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="eyebrow">Step 2</span>
+        <h3>Face capture</h3>
+        <p class="hint">Good lighting, look straight at the camera, only one face in frame.</p>
+        <div class="scanner-frame" id="regFrame">
+          <div class="scan-placeholder" id="regPlaceholder">${ICONS.camera}<span>Camera is off</span></div>
+          <video id="regVideo" autoplay muted playsinline style="display:none;"></video>
+          <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+          <div class="scanline"></div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+          <button class="btn btn-ghost" id="regCamBtn" style="flex:1;">${ICONS.camera} Start camera</button>
+          <button class="btn btn-signal" id="regCaptureBtn" style="flex:1;" disabled>${ICONS.bolt} Capture face</button>
+        </div>
+        <div class="scan-status" id="regStatus"><span class="dot"></span><span>Camera idle</span></div>
+      </div>
+    </div>`;
+  },
+  after({students}){
+    let localStudents = students.slice();
+    const video = document.getElementById('regVideo');
+    const frame = document.getElementById('regFrame');
+    const placeholder = document.getElementById('regPlaceholder');
+    const camBtn = document.getElementById('regCamBtn');
+    const capBtn = document.getElementById('regCaptureBtn');
+    const saveBtn = document.getElementById('saveStudentBtn');
+    const statusEl = document.getElementById('regStatus');
+    const msgEl = document.getElementById('regMsg');
+    let capturedDescriptor = null, capturedPhoto = null;
+
+    function renderList(){
+      const wrap = document.getElementById('enrolledList');
+      document.getElementById('enrolledCount').textContent = localStudents.length;
+      wrap.innerHTML = localStudents.length ? localStudents.slice().reverse().map(s=>`
+        <div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);">
+          ${studentAvatar(s, 32)}
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:600;">${s.name}</div>
+            <div style="font-size:11px;color:var(--text-muted);" class="mono">${s.roll} · ${s.className||'—'}</div>
+          </div>
+        </div>`).join('') : `<div class="hint" style="margin:0;">No students enrolled yet.</div>`;
+    }
+    renderList();
+
+    function setStatus(on, text){
+      statusEl.classList.toggle('on', on);
+      statusEl.querySelector('span:last-child').textContent = text;
+    }
+
+    async function startCam(){
+      if(!MODELS_READY){ toast('AI models are still loading, please wait…','err'); return; }
+      try{
+        await startWebcam(video);
+        video.style.display='block'; placeholder.style.display='none'; frame.classList.add('live');
+        capBtn.disabled = false; camBtn.innerHTML = ICONS.camera+' Stop camera';
+        setStatus(true,'Camera live — position face in frame');
+        camBtn.onclick = stopCam;
+      }catch(e){ toast('Could not access camera. Check browser permissions.','err'); }
+    }
+    function stopCam(){
+      stopWebcam(); video.style.display='none'; placeholder.style.display='flex'; frame.classList.remove('live');
+      capBtn.disabled = true; camBtn.innerHTML = ICONS.camera+' Start camera';
+      setStatus(false,'Camera idle');
+      camBtn.onclick = startCam;
+    }
+    camBtn.onclick = startCam;
+
+    capBtn.onclick = async ()=>{
+      msgEl.innerHTML='';
+      setStatus(true,'Detecting face…');
+      const result = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+      if(!result){
+        msgEl.innerHTML = `<div class="hint" style="color:var(--alert);margin-bottom:10px;">No face detected. Move closer / improve lighting and try again.</div>`;
+        setStatus(true,'No face found — try again');
+        return;
+      }
+      capturedDescriptor = Array.from(result.descriptor);
+      const c = document.getElementById('snapCanvas');
+      const ctx = c.getContext('2d');
+      ctx.save(); ctx.translate(c.width,0); ctx.scale(-1,1);
+      ctx.drawImage(video,0,0,c.width,c.height);
+      ctx.restore();
+      capturedPhoto = c.toDataURL('image/jpeg',0.7);
+      msgEl.innerHTML = `<div class="hint" style="color:#0B6B5E;margin-bottom:10px;">${ICONS.check} Face captured successfully. Now save the profile.</div>`;
+      setStatus(true,'Face captured ✓');
+      checkReady();
+    };
+
+    function checkReady(){
+      const ok = document.getElementById('regName').value.trim() && document.getElementById('regRoll').value.trim() && capturedDescriptor;
+      saveBtn.disabled = !ok;
+    }
+    document.getElementById('regName').oninput = checkReady;
+    document.getElementById('regRoll').oninput = checkReady;
+
+    saveBtn.onclick = async ()=>{
+      const name = document.getElementById('regName').value.trim();
+      const roll = document.getElementById('regRoll').value.trim();
+      const className = document.getElementById('regClass').value.trim();
+      if(localStudents.some(s=>s.roll.toLowerCase()===roll.toLowerCase())){
+        toast('A student with this roll number already exists.','err'); return;
+      }
+      saveBtn.disabled = true; saveBtn.textContent = 'Saving to database…';
+      const newStudent = { id:uid(), name, roll, className, descriptor:capturedDescriptor, photo:capturedPhoto, registeredAt: todayStr() };
+      try{
+        await DB.addStudent(newStudent);
+        localStudents.push(newStudent);
+        toast(name+' registered successfully.');
+        document.getElementById('regName').value=''; document.getElementById('regRoll').value=''; document.getElementById('regClass').value='';
+        capturedDescriptor=null; capturedPhoto=null; msgEl.innerHTML='';
+        renderList();
+      }catch(e){
+        console.error(e); toast('Could not save to database. See console for details.','err');
+      }
+      saveBtn.disabled = true; saveBtn.innerHTML = ICONS.check+' Save student profile';
+    };
+
+    cleanupFn = ()=> stopWebcam();
+  }
+};
+
+/* ========================================================================
+   VIEW: SCAN / MARK ATTENDANCE
+   ======================================================================== */
+const ScanView = {
+  async load(){ return { students: await DB.getStudents() }; },
+  render({students}){
+    return `
+    ${!students.length ? `<div class="card" style="border-color:var(--alert-soft);background:var(--alert-soft);margin-bottom:16px;"><b>No students registered yet.</b> Go to <a href="#/register" style="text-decoration:underline;">Register Student</a> first.</div>` : ''}
+    <div class="grid grid-2">
+      <div class="card">
+        <span class="eyebrow">Live recognition</span>
+        <h3>Face scan attendance</h3>
+        <p class="hint">Start scanning — students walk in front of the camera and attendance is marked automatically once recognized.</p>
+        <div class="scanner-frame" id="scanFrame">
+          <div class="scan-placeholder" id="scanPlaceholder">${ICONS.scan}<span>Scanner is idle</span></div>
+          <video id="scanVideo" autoplay muted playsinline style="display:none;"></video>
+          <canvas id="scanOverlay" style="display:none;"></canvas>
+          <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+          <div class="scanline"></div>
+          <div class="live-toast" id="liveToast" style="display:none;"></div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+          <button class="btn btn-signal btn-block" id="scanToggleBtn">${ICONS.scan} Start scanning</button>
+        </div>
+        <div class="scan-status" id="scanStatusEl"><span class="dot"></span><span>Scanner idle</span></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title"><h2>Marked just now</h2></div>
+        <div id="liveList" style="display:flex; flex-direction:column; gap:8px; max-height:380px; overflow:auto;">
+          <div class="hint">Recognized students will appear here as they're marked present.</div>
+        </div>
+      </div>
+    </div>`;
+  },
+  after({students}){
+    const video = document.getElementById('scanVideo');
+    const overlay = document.getElementById('scanOverlay');
+    const frame = document.getElementById('scanFrame');
+    const placeholder = document.getElementById('scanPlaceholder');
+    const toggleBtn = document.getElementById('scanToggleBtn');
+    const statusEl = document.getElementById('scanStatusEl');
+    const liveToast = document.getElementById('liveToast');
+    const liveList = document.getElementById('liveList');
+    let loopHandle = null;
+    let markedThisSession = [];
+    let markedTodayIds = new Set();
+    let busy = false;
+
+    function setStatus(on,text){ statusEl.classList.toggle('on',on); statusEl.querySelector('span:last-child').textContent=text; }
+
+    function labeledDescriptors(){
+      return students.map(s=> new faceapi.LabeledFaceDescriptors(s.id, [new Float32Array(s.descriptor)]));
+    }
+
+    async function startScan(){
+      if(!MODELS_READY){ toast('AI models are still loading, please wait…','err'); return; }
+      if(!students.length){ toast('No students registered yet.','err'); return; }
+      const todays = await DB.getAttendanceByDate(todayStr());
+      markedTodayIds = new Set(todays.map(r=>r.studentId));
+
+      await startWebcam(video);
+      video.style.display='block'; overlay.style.display='block'; placeholder.style.display='none'; frame.classList.add('live');
+      toggleBtn.innerHTML = ICONS.scan+' Stop scanning'; toggleBtn.classList.remove('btn-signal'); toggleBtn.classList.add('btn-danger');
+      setStatus(true,'Scanning for faces…');
+      faceapi.matchDimensions(overlay, { width: video.clientWidth||320, height: video.clientHeight||240 });
+
+      const matcher = new faceapi.FaceMatcher(labeledDescriptors(), 0.5);
+
+      loopHandle = setInterval(async ()=>{
+        if(!video.srcObject || busy) return;
+        busy = true;
+        try{
+          const dims = { width: video.clientWidth||320, height: video.clientHeight||240 };
+          faceapi.matchDimensions(overlay, dims);
+          const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptors();
+          const resized = faceapi.resizeResults(detections, dims);
+          const ctx = overlay.getContext('2d');
+          ctx.clearRect(0,0,overlay.width,overlay.height);
+
+          let recognizedStudent = null;
+          resized.forEach(det=>{
+            const best = matcher.findBestMatch(det.descriptor);
+            const student = students.find(s=>s.id===best.label);
+            const box = det.detection.box;
+            const isKnown = !!student;
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = isKnown ? '#14B8A6' : '#F43F5E';
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+            ctx.font = '600 13px Inter, sans-serif';
+            const label = isKnown ? student.name : 'Unknown';
+            const textW = ctx.measureText(label).width;
+            ctx.fillStyle = isKnown ? '#14B8A6' : '#F43F5E';
+            ctx.fillRect(box.x, box.y-22, textW+14, 22);
+            ctx.fillStyle = '#06241F';
+            ctx.fillText(label, box.x+7, box.y-6);
+            if(isKnown) recognizedStudent = student;
+          });
+
+          if(recognizedStudent) await markAttendance(recognizedStudent);
+        } finally { busy = false; }
+      }, 700);
+    }
+
+    async function markAttendance(student){
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      if(!markedTodayIds.has(student.id)){
+        markedTodayIds.add(student.id); // optimistic lock to avoid duplicate inserts
+        try{
+          await DB.addAttendance({ id:uid(), studentId:student.id, name:student.name, roll:student.roll, date:todayStr(), time:timeStr });
+          showLiveToast(student.name+' marked present', true);
+          if(!markedThisSession.find(m=>m.id===student.id)){
+            markedThisSession.unshift({...student, time:timeStr});
+            renderLiveList();
+          }
+          toast(student.name+' marked present at '+timeStr);
+        }catch(e){
+          console.error(e); markedTodayIds.delete(student.id);
+          toast('Could not save attendance to database.','err');
+        }
+      } else {
+        showLiveToast(student.name+' — already marked today', false);
+      }
+    }
+    let toastTimer=null;
+    function showLiveToast(text, ok){
+      liveToast.style.display='flex';
+      liveToast.innerHTML = (ok?ICONS.check:ICONS.alert) + ' <b>'+text+'</b>';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=> liveToast.style.display='none', 1800);
+    }
+    function renderLiveList(){
+      liveList.innerHTML = markedThisSession.map(s=>`
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${studentAvatar(s,32)}
+          <div style="flex:1;">
+            <div style="font-size:13px;font-weight:600;">${s.name}</div>
+            <div style="font-size:11px;color:var(--text-muted);" class="mono">${s.roll}</div>
+          </div>
+          <span class="pill pill-present">${ICONS.check} ${s.time}</span>
+        </div>`).join('');
+    }
+
+    function stopScan(){
+      clearInterval(loopHandle); loopHandle=null;
+      stopWebcam();
+      video.style.display='none'; overlay.style.display='none'; placeholder.style.display='flex'; frame.classList.remove('live');
+      toggleBtn.innerHTML = ICONS.scan+' Start scanning'; toggleBtn.classList.add('btn-signal'); toggleBtn.classList.remove('btn-danger');
+      setStatus(false,'Scanner idle');
+      liveToast.style.display='none';
+    }
+
+    toggleBtn.onclick = ()=>{ loopHandle ? stopScan() : startScan(); };
+    cleanupFn = ()=>{ clearInterval(loopHandle); stopWebcam(); };
+  }
+};
+
+/* ========================================================================
+   VIEW: ATTENDANCE HISTORY
+   ======================================================================== */
+const HistoryView = {
+  async load(){ return { students: await DB.getStudents(), attendance: await DB.getAttendance() }; },
+  render({students}){
+    return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="row">
+        <div class="field"><label>Filter by date</label><input type="date" id="histDate" /></div>
+        <div class="field"><label>Filter by student</label><select id="histStudent">${studentOptions(students)}</select></div>
+        <div class="field"><label>Search name / roll</label><input type="text" id="histSearch" placeholder="Type to search…" /></div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="histClearBtn">Clear filters</button>
+    </div>
+    <div class="card">
+      <div class="section-title"><h2>Attendance database</h2><span class="hint" id="histCount" style="margin:0;"></span></div>
+      <table>
+        <thead><tr><th>Student</th><th>Roll No.</th><th>Class</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>`;
+  },
+  after({students, attendance}){
+    const dateEl = document.getElementById('histDate');
+    const studentEl = document.getElementById('histStudent');
+    const searchEl = document.getElementById('histSearch');
+    const body = document.getElementById('histBody');
+    const countEl = document.getElementById('histCount');
+
+    function render(){
+      let rows = [...attendance].sort((a,b)=> (b.date+b.time).localeCompare(a.date+a.time));
+      if(dateEl.value) rows = rows.filter(r=>r.date===dateEl.value);
+      if(studentEl.value) rows = rows.filter(r=>r.studentId===studentEl.value);
+      const q = searchEl.value.trim().toLowerCase();
+      if(q) rows = rows.filter(r=> r.name.toLowerCase().includes(q) || r.roll.toLowerCase().includes(q));
+      countEl.textContent = rows.length+' record(s)';
+      body.innerHTML = rows.length ? rows.map(r=>{
+        const s = students.find(x=>x.id===r.studentId);
+        return `<tr>
+          <td class="name-cell">${studentAvatar(s)}<span>${r.name}</span></td>
+          <td class="mono">${r.roll}</td>
+          <td>${s?s.className||'—':'—'}</td>
+          <td class="mono">${fmtDate(r.date)}</td>
+          <td class="mono">${r.time}</td>
+          <td><span class="pill pill-present">${ICONS.check} Present</span></td>
+        </tr>`;
+      }).join('') : `<tr class="empty-row"><td colspan="6">No matching attendance records.</td></tr>`;
+    }
+    [dateEl,studentEl,searchEl].forEach(el=> el.addEventListener('input', render));
+    document.getElementById('histClearBtn').onclick = ()=>{ dateEl.value=''; studentEl.value=''; searchEl.value=''; render(); };
+    render();
+  }
+};
+
+/* ========================================================================
+   VIEW: STUDENT VIEW (date-wise lookup for a chosen student)
+   ======================================================================== */
+const StudentViewPage = {
+  async load(){ return { students: await DB.getStudents(), attendance: await DB.getAttendance() }; },
+  render({students}){
+    return `
+    <div class="grid grid-2">
+      <div class="card">
+        <span class="eyebrow">Select profile</span>
+        <h3>Choose a student</h3>
+        <div class="field"><select id="stuSelect">${ students.length ? students.map(s=>`<option value="${s.id}">${s.name} — ${s.roll}</option>`).join('') : '<option value="">No students registered</option>'}</select></div>
+        <div id="stuProfile"></div>
+        <div style="margin-top:18px;">
+          <label>Check a specific date</label>
+          <input type="date" id="stuDate" value="${todayStr()}" />
+          <div id="stuDateResult" style="margin-top:10px;"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title"><h2>Attendance record</h2></div>
+        <div id="stuStats" class="grid grid-3" style="margin-bottom:16px;"></div>
+        <div class="hint" style="margin-bottom:8px;">Dates marked present</div>
+        <div class="chips" id="stuChips"></div>
+      </div>
+    </div>`;
+  },
+  after({students, attendance}){
+    const select = document.getElementById('stuSelect');
+    const dateEl = document.getElementById('stuDate');
+    if(!select.value) return;
+
+    function render(){
+      const student = students.find(s=>s.id===select.value);
+      if(!student) return;
+      const records = attendance.filter(a=>a.studentId===student.id).sort((a,b)=>a.date.localeCompare(b.date));
+      document.getElementById('stuProfile').innerHTML = `
+        <div class="profile-card" style="margin-top:10px;">
+          ${student.photo? `<img src="${student.photo}"/>` : `<div class="ph">${initials(student.name)}</div>`}
+          <div>
+            <div style="font-weight:700;font-size:15px;">${student.name}</div>
+            <div class="mono" style="font-size:12px;color:var(--text-muted);">${student.roll} · ${student.className||'—'}</div>
+            <div style="font-size:11px;color:var(--text-muted);">Enrolled ${fmtDate(student.registeredAt)}</div>
+          </div>
+        </div>`;
+
+      const start = new Date(student.registeredAt+'T00:00:00');
+      const now = new Date(); now.setHours(0,0,0,0);
+      const daysSince = Math.max(1, Math.round((now-start)/86400000)+1);
+      const rate = Math.min(100, Math.round((records.length/daysSince)*100));
+
+      document.getElementById('stuStats').innerHTML = `
+        ${statCard('Days present', records.length, 'Total marked records', ICONS.check, '#14B8A6')}
+        ${statCard('Since enrollment', daysSince, 'Calendar days', ICONS.history, '#4F46E5')}
+        ${statCard('Attendance rate', rate+'%', 'Approx. over enrollment period', ICONS.percent, '#F43F5E')}
+      `;
+
+      document.getElementById('stuChips').innerHTML = records.length
+        ? records.map(r=>`<span class="chip">${fmtDate(r.date)} · ${r.time}</span>`).join('')
+        : `<span class="chip empty">No attendance recorded yet</span>`;
+
+      checkDate();
+    }
+    function checkDate(){
+      const student = students.find(s=>s.id===select.value);
+      const d = dateEl.value;
+      const rec = attendance.find(a=>a.studentId===student.id && a.date===d);
+      document.getElementById('stuDateResult').innerHTML = rec
+        ? `<span class="pill pill-present">${ICONS.check} Present at ${rec.time} on ${fmtDate(d)}</span>`
+        : `<span class="pill pill-absent">${ICONS.alert} No record on ${fmtDate(d)}</span>`;
+    }
+    select.onchange = render;
+    dateEl.onchange = checkDate;
+    render();
+  }
+};
+
+/* ========================================================================
+   VIEW: ADMIN ANALYTICS
+   ======================================================================== */
+const AdminView = {
+  async load(){ return { students: await DB.getStudents(), attendance: await DB.getAttendance() }; },
+  render(){
+    return `
+    <div class="grid grid-4" style="margin-bottom:18px;" id="adminStats"></div>
+    <div class="grid grid-2" style="margin-bottom:18px;">
+      <div class="card chart-card">
+        <h3>Attendance — last 7 days</h3>
+        <p class="hint">Number of students marked present per day.</p>
+        <canvas id="chartWeek"></canvas>
+      </div>
+      <div class="card chart-card">
+        <h3>Today: present vs not yet marked</h3>
+        <p class="hint">Snapshot of current classroom coverage.</p>
+        <canvas id="chartToday"></canvas>
+      </div>
+    </div>
+    <div class="card chart-card" style="margin-bottom:18px;">
+      <h3>Attendance by student (all time)</h3>
+      <p class="hint">Total number of days each student has been marked present.</p>
+      <canvas id="chartStudents"></canvas>
+    </div>
+    <div class="card">
+      <div class="section-title"><h2>Danger zone</h2></div>
+      <p class="hint">Permanently deletes every student profile and attendance record from the live cloud database — this affects everyone using this app, not just this browser.</p>
+      <button class="btn btn-danger" id="resetBtn">${ICONS.trash} Reset all data</button>
+    </div>`;
+  },
+  after({students, attendance}){
+    const today = todayStr();
+    const todayCount = attendance.filter(a=>a.date===today).length;
+    const rate = students.length ? Math.round((todayCount/students.length)*100) : 0;
+
+    document.getElementById('adminStats').innerHTML = `
+      ${statCard('Total Students', students.length, 'Enrolled in system', ICONS.users, '#4F46E5')}
+      ${statCard('Present Today', todayCount, fmtDate(today), ICONS.check, '#14B8A6')}
+      ${statCard("Today's Rate", rate+'%', 'Of enrolled students', ICONS.percent, '#F43F5E')}
+      ${statCard('Total Records', attendance.length, 'All-time logs', ICONS.log, '#0EA5E9')}
+    `;
+
+    if(typeof Chart === 'undefined'){
+      document.querySelectorAll('.chart-card canvas').forEach(c=> c.replaceWith(Object.assign(document.createElement('div'),{className:'hint',textContent:'Chart library failed to load.'})));
+    } else {
+      const days = [...Array(7)].map((_,i)=>{ const d=new Date(); d.setDate(d.getDate()-(6-i)); return d.toISOString().slice(0,10); });
+      const counts = days.map(d=> attendance.filter(a=>a.date===d).length);
+      charts.week = new Chart(document.getElementById('chartWeek'), {
+        type:'bar',
+        data:{ labels: days.map(d=> new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'})),
+          datasets:[{ label:'Present', data: counts, backgroundColor:'#4F46E5', borderRadius:6, maxBarThickness:34 }] },
+        options:{ responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ beginAtZero:true, ticks:{precision:0} } } }
+      });
+
+      const notMarked = Math.max(0, students.length-todayCount);
+      charts.today = new Chart(document.getElementById('chartToday'), {
+        type:'doughnut',
+        data:{ labels:['Present','Not yet marked'], datasets:[{ data:[todayCount, notMarked], backgroundColor:['#14B8A6','#E3E7F0'], borderWidth:0 }] },
+        options:{ responsive:true, plugins:{legend:{position:'bottom'}}, cutout:'68%' }
+      });
+
+      const perStudent = students.map(s=>({ name:s.name.split(' ')[0], count: attendance.filter(a=>a.studentId===s.id).length }))
+        .sort((a,b)=>b.count-a.count).slice(0,10);
+      charts.students = new Chart(document.getElementById('chartStudents'), {
+        type:'bar',
+        data:{ labels: perStudent.map(p=>p.name), datasets:[{ label:'Days present', data: perStudent.map(p=>p.count), backgroundColor:'#14B8A6', borderRadius:6, maxBarThickness:30 }] },
+        options:{ responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ beginAtZero:true, ticks:{precision:0} } } }
+      });
+    }
+
+    document.getElementById('resetBtn').onclick = async ()=>{
+      if(confirm('This will permanently delete ALL registered students and attendance records from the live database. Continue?')){
+        try{ await DB.resetAll(); toast('All data cleared from the database.'); route(); }
+        catch(e){ console.error(e); toast('Could not reset database.','err'); }
+      }
+    };
+  }
+};
+
+const VIEWS = {
+  dashboard: DashboardView, register: RegisterView, scan: ScanView,
+  history: HistoryView, student: StudentViewPage, admin: AdminView,
+};
+
+/* ---------------- Clock ---------------- */
+function tickClock(){
+  const now = new Date();
+  document.getElementById('clockTime').textContent = now.toLocaleTimeString('en-IN',{hour12:true});
+  document.getElementById('clockDate').textContent = now.toLocaleDateString('en-IN',{weekday:'short', day:'2-digit', month:'short', year:'numeric'});
+}
+
+/* ---------------- Init ---------------- */
+window.addEventListener('hashchange', route);
+document.getElementById('menuToggle').onclick = ()=> document.getElementById('sidebar').classList.toggle('open');
+
+renderSidebar();
+tickClock(); setInterval(tickClock, 1000);
+
+function showLogin(){
+  const ls = document.getElementById('login-screen');
+  ls.style.display='flex';
+  const btn = document.getElementById('loginBtn');
+  const errEl = document.getElementById('loginErr');
+  function attempt(){
+    const u = document.getElementById('loginUser').value.trim();
+    const p = document.getElementById('loginPass').value;
+    if(AUTH.login(u,p)){ ls.style.display='none'; boot(); }
+    else{ errEl.style.display='block'; document.getElementById('loginPass').value=''; }
+  }
+  btn.onclick = attempt;
+  document.getElementById('loginPass').onkeydown = e=>{ if(e.key==='Enter') attempt(); };
+  document.getElementById('loginUser').onkeydown = e=>{ if(e.key==='Enter') document.getElementById('loginPass').focus(); };
+}
+
+async function boot(){
+  if(!AUTH.isLoggedIn()){ showLogin(); return; }
+  initSupabase();
+  const dot = document.getElementById('dbDot'); const label = document.getElementById('dbLabel');
+  if(dot){ dot.classList.add(DB_READY ? 'on' : 'off'); label.textContent = DB_READY ? 'Database connected' : 'Database not connected'; }
+  loadModels(); // runs independently in the background
+
+  if(!location.hash) location.hash = '#/dashboard';
+  await route();
+
+  const overlay = document.getElementById('boot-overlay');
+  if(overlay){ overlay.style.opacity='0'; setTimeout(()=> overlay.remove(), 400); }
+}
+if(document.readyState === 'complete'){ boot(); } else { window.addEventListener('load', boot); }
+</script>
+</body>
+</html>
